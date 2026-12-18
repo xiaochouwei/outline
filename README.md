@@ -1,3 +1,41 @@
+# Editor-only content in one Outline document
+
+This fork contains an experimental, AI-assisted [prototype for Outline 1.13.0](examples/editor-only-content). It explores a narrow version of [role-based visibility](https://github.com/outline/outline/discussions/13774). An editor can share one runbook with readers while keeping internal notes on the same page. The original URL, sidebar, and document permissions stay in place.
+
+| Example runbook | Editor | Reader with access |
+| --- | --- | --- |
+| Public instructions | Restart the service | Restart the service |
+| Selected text in a paragraph | Escalate to the incident lead | Escalate to `******` |
+| Internal notes column, first row | Awaiting sign-off | `******` |
+| One explicitly visible cell in the same column | Approved | Approved |
+
+Select text and choose **Hide from readers**, or use the slash menu before typing. Select a table header to hide its column, including new rows. Select the entire value in a hidden cell and choose **Show to readers** to make one exception. Confirm changes with **Done editing** or **Save**. The feature grants no new permissions.
+
+## Run the checks offline
+
+With the 1.13.0 image available locally, run this from the root of this branch in a POSIX shell. The container uses in-memory fixtures and its own installed dependencies. It needs no user accounts, database, or network connection.
+
+```sh
+docker run --rm --network none --entrypoint sh \
+  --mount "type=bind,src=$PWD/examples/editor-only-content,dst=/opt/outline/build/plugins/project-view,readonly" \
+  outlinewiki/outline:1.13.0 build/plugins/project-view/check.sh
+```
+
+The checks cover the pinned release files, native permissions, sharing, editor selections, table exceptions, undo, Yjs round trips, save confirmation, and reader output. They do not run a complete live deployment.
+
+## How it works and what needs review
+
+- [Editor controls](examples/editor-only-content/server/editor.js) and [decorations](examples/editor-only-content/server/decorations.js) apply text delimiters and display visibility hints. The delimiters remain in stored content. A native implementation could use ProseMirror marks and table attributes instead.
+- [Server authorization](examples/editor-only-content/server/global.js) uses Outline’s `update` policy on the current document. A public share always uses the reader view. [Redaction](examples/editor-only-content/server/visibility.js) builds a separate document for readers before generating Markdown. It omits unsupported nodes and strips link targets.
+- [Explicit saves](examples/editor-only-content/server/save.js) compare a fingerprint of the editor snapshot with the persisted body. A protected page with a stale or missing confirmation shows a waiting message. Unmarked pages with no protection history remain immediately readable. There is no automatic detection of sensitive information.
+- [The release adapter](examples/editor-only-content/server/preload.js) checks file hashes and changes compiled modules in memory. Checking out this branch alone leaves Outline unchanged. The adapter is for demonstrating the workflow on one release. Upstream integration would require native TypeScript changes, a migration, and review of all read paths.
+
+**Use synthetic data only.** This prototype has no independent security review. The database retains the source text. Removing the adapter can make the original text readable. Titles, comments, attachments, previous downloads, and third-party copies are outside the selection feature. Keep credentials in a dedicated secret manager.
+
+The prototype excludes tracked pages from full-text search, blocks original history and export for readers of those pages, and keeps read-only users out of raw collaboration rooms. Some email types omit their body for all pages. A native design needs a better way to preserve live reading, search, and notifications without exposing hidden content.
+
+---
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./public/logos/outline-logo-dark.png" height="29">
